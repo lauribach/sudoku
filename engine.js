@@ -11,6 +11,7 @@
     { name: 'X-Wing' },
     { name: 'Swordfish and XY-Wing' },
     { name: 'XYZ-Wing' },
+    { name: 'Almost Locked Sets' },
   ];
   const UNITS = [], PEERS = [], CELL_UNITS = [];
   for (let i = 0; i < 9; i++) UNITS.push([...Array(9)].map((_, k) => i * 9 + k));
@@ -174,13 +175,62 @@
       }
     }
   }
+  // Cell sets as three 27-bit numbers, so that "sees all of these cells" is one AND per number.
+  const SEEN = PEERS.map(p => { const b = [0, 0, 0]; p.forEach(c => b[Math.floor(c / 27)] |= 1 << (c % 27)); return b; });
+  function almostLocked(v, k) { // ALS-XZ, smallest sets first
+    const sets = [[], [], [], [], []], known = new Set();
+    for (let u = 0; u < 27; u++) {
+      const cs = UNITS[u].filter(c => k[c]);
+      for (let n = 1; n <= 4 && n < cs.length; n++) for (const pick of combos(cs.length, n)) {
+        let m = 0; for (const i of pick) m |= k[cs[i]];
+        if (COUNT[m] !== n + 1) continue;
+        const cells = pick.map(i => cs[i]), id = [...cells].sort((a, b) => a - b).join();
+        if (known.has(id)) continue;
+        known.add(id);
+        const by = []; // per digit: its cells, and every cell that sees all of them
+        for (const d of digits(m)) {
+          const at = cells.filter(c => k[c] & (1 << (d - 1))), has = [0, 0, 0], seen = [-1, -1, -1];
+          for (const c of at) { has[Math.floor(c / 27)] |= 1 << (c % 27); for (let i = 0; i < 3; i++) seen[i] &= SEEN[c][i]; }
+          by[d] = { has, seen };
+        }
+        sets[n].push({ cells, m, by, u });
+      }
+    }
+    const where = [0]; // per digit: all cells that have it as a mark
+    for (let d = 1; d < 10; d++) { const b = [0, 0, 0]; for (let c = 0; c < 81; c++) if (k[c] & (1 << (d - 1))) b[Math.floor(c / 27)] |= 1 << (c % 27); where.push(b); }
+    for (let total = 2; total <= 8; total++) for (let a = Math.max(1, total - 4); a <= total / 2; a++) {
+      const As = sets[a], Bs = sets[total - a];
+      for (let i = 0; i < As.length; i++) for (let j = As === Bs ? i + 1 : 0; j < Bs.length; j++) {
+        const A = As[i], B = Bs[j], both = A.m & B.m;
+        if (COUNT[both] < 2) continue;
+        for (const x of digits(both)) {
+          const h = A.by[x].has, s = B.by[x].seen;
+          if ((h[0] & ~s[0]) | (h[1] & ~s[1]) | (h[2] & ~s[2])) continue;
+          if (A.cells.some(c => B.cells.includes(c))) continue;
+          for (const z of digits(both)) {
+            if (z === x) continue;
+            const elim = [], bit = 1 << (z - 1);
+            for (let p = 0; p < 3; p++) {
+              const hit = A.by[z].seen[p] & B.by[z].seen[p] & where[z][p];
+              if (hit) for (let q = 0; q < 27; q++) if (hit & (1 << q)) elim.push([p * 27 + q, bit]);
+            }
+            if (!elim.length) continue;
+            const step = remove(10, 'ALS-XZ', elim, [...A.cells, ...B.cells], [], bit | (1 << (x - 1)),
+              `Menge A (${list(A.cells.map(cellName))}) und Menge B (${list(B.cells.map(cellName))}) haben je eine Ziffer mehr als Felder. Die ${x} kann nur in einer der beiden stehen. Die andere Menge enthält dann sicher eine ${z}. Ein Feld, das alle ${z}er in A und B sieht, kann also nicht ${z} sein.`);
+            step.als = { A, B, x, z };
+            return step;
+          }
+        }
+      }
+    }
+  }
   const FINDERS = [
     [1, fullHouse], [2, nakedSingle], [3, hiddenSingle], [4, locked],
     [5, (v, k) => naked(v, k, 2)], [5, (v, k) => hidden(v, k, 2)],
     [6, (v, k) => naked(v, k, 3)], [6, (v, k) => hidden(v, k, 3)], [6, (v, k) => naked(v, k, 4)], [6, (v, k) => hidden(v, k, 4)],
-    [7, (v, k) => fish(v, k, 2)], [8, (v, k) => fish(v, k, 3)], [8, (v, k) => wing(v, k, 2)], [9, (v, k) => wing(v, k, 3)],
+    [7, (v, k) => fish(v, k, 2)], [8, (v, k) => fish(v, k, 3)], [8, (v, k) => wing(v, k, 2)], [9, (v, k) => wing(v, k, 3)], [10, almostLocked],
   ];
-  function nextStep(vals, cand, max = 9) {
+  function nextStep(vals, cand, max = 10) {
     for (const [level, find] of FINDERS) {
       if (level > max) return null;
       const s = find(vals, cand);
@@ -196,7 +246,7 @@
     } else for (const [c, m] of step.elim) cand[c] &= ~m;
   }
   // Solve with techniques up to max. Returns { vals, level, used } or null if that is not enough.
-  function solve(start, max = 9) {
+  function solve(start, max = 10) {
     const vals = Uint8Array.from(start), cand = candidates(vals), used = {};
     let left = vals.filter(x => !x).length, level = 0;
     while (left) {

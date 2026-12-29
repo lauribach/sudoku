@@ -1,7 +1,7 @@
 {
 const S = Sudoku, $ = id => document.getElementById(id);
 const bit = d => 1 << (d - 1);
-const COLORS = ['#b8432f', '#b85a00', '#8a6a00', '#3d7a2a', '#00776b', '#0b6fa8', '#3451c6', '#7440b4', '#a52a72'];
+const COLORS = ['#b8432f', '#b85a00', '#8a6a00', '#3d7a2a', '#00776b', '#0b6fa8', '#3451c6', '#7440b4', '#a52a72', '#4a4f5c'];
 
 /* ---------- Saving: UserDefaults in the iPhone app, localStorage in Safari ---------- */
 const native = window.webkit?.messageHandlers?.save;
@@ -122,7 +122,7 @@ function paint(cells, vals, marks, o) { // o: { start, step, sel, focus, bad }
   cells.forEach(({ cell, num, box, marks: is }, c) => {
     const v = vals[c], key = s?.cells.includes(c), out = cut.get(c) || 0;
     let cls = 'cell' + (o.start[c] ? ' given' : '');
-    if (s) cls += out ? ' cut' : key ? ' key' : units.has(c) ? ' unit' : '';
+    if (s) cls += out ? ' cut' : s.als?.B.cells.includes(c) ? ' key two' : key ? ' key' : units.has(c) ? ' unit' : '';
     else if (c === o.sel) cls += ' sel';
     else if (o.focus && v === o.focus) cls += ' same';
     else if (o.sel >= 0 && S.SEES[o.sel][c]) cls += ' near';
@@ -164,7 +164,7 @@ function drawHome() {
   if (g) r.textContent = `Continue level ${g.level}, ${clockText(g.secs)}`;
   $('levels').innerHTML = S.LEVELS.map((l, i) => {
     const s = data.stats[i + 1];
-    return `<button class="pencil" data-level="${i + 1}" style="--c:${COLORS[i]};width:${76 + i * 3}%">
+    return `<button class="pencil" data-level="${i + 1}" style="--c:${COLORS[i]};width:${73 + i * 3}%">
       <span class="end">${i + 1}</span><span class="tin"></span>
       <span class="body"><b>${l.name}</b><small>${s ? `${s.solved} solved, best ${clockText(s.best)}` : 'Not solved yet'}</small></span>
       <svg viewBox="0 0 44 58" preserveAspectRatio="none"><path d="M0 0L44 29L0 58z" fill="#ecc592"/><path d="M0 40L44 29L0 58z" fill="#c99a62"/><path d="M29 19.1L44 29L29 38.9z" fill="${COLORS[i]}"/></svg>
@@ -197,7 +197,7 @@ function levelSheet(level) {
     return `<h4>Beispiel aus einem echten Rätsel</h4>
       <p><b>Ausgangslage.</b> Zuerst selbst suchen: Wo steckt hier „${p.tech}“?</p><div class="mini"></div>
       <p><b>Lösung.</b> ${s.text}</p><div class="mini"></div>
-      <p class="key-row"><span><i style="background:var(--sel)"></i>Muster</span>${s.units.length ? '<span><i style="background:var(--unit)"></i>Einheiten</span>' : ''}${s.elim.length ? '<span><i style="background:var(--red)"></i>Streichen</span>' : ''}</p>
+      <p class="key-row">${s.als ? '<span><i style="background:var(--sel)"></i>Menge A</span><span><i style="background:var(--two)"></i>Menge B</span>' : '<span><i style="background:var(--sel)"></i>Muster</span>'}${s.units.length ? '<span><i style="background:var(--unit)"></i>Einheiten</span>' : ''}${s.elim.length ? '<span><i style="background:var(--red)"></i>Streichen</span>' : ''}</p>
       <p><b>Schritt für Schritt</b></p><ol>${items(walk(e))}</ol>
       <p><b>Danach.</b> So sieht das Brett nach diesem Schritt aus. ${touched.length > 1 ? 'Die geänderten Felder sind' : 'Das geänderte Feld ist'} blau.</p><div class="mini"></div>
       ${next ? `<p><b>So geht es weiter</b> mit ${techName(next.tech)}: ${next.text}</p>` : ''}`;
@@ -233,7 +233,7 @@ function finish() {
   data.stats[level] = { solved: (old?.solved || 0) + 1, best };
   g = data.game = null; save(); goHome();
   openSheet(`<h2>Solved</h2><p>Level ${level} in ${clockText(secs)}${hints ? `, with ${hints} hint${hints > 1 ? 's' : ''}` : ', without hints'}. Best time: ${clockText(best)}.</p>
-    <div class="row"><button class="plain" data-do="new" data-level="${level}">Same level again</button>${level < 9 ? `<button class="main" data-do="level" data-level="${level + 1}">Level ${level + 1}</button>` : '<button class="main" data-do="close">Done</button>'}</div>`);
+    <div class="row"><button class="plain" data-do="new" data-level="${level}">Same level again</button>${level < S.LEVELS.length ? `<button class="main" data-do="level" data-level="${level + 1}">Level ${level + 1}</button>` : '<button class="main" data-do="close">Done</button>'}</div>`);
 }
 
 /* ---------- Input ---------- */

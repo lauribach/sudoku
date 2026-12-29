@@ -2,7 +2,7 @@
 const NAMES_DE = {
   'Full House': 'Letztes freies Feld', 'Naked Single': 'Nackter Einer', 'Hidden Single': 'Versteckter Einer', 'Locked Candidates': 'Gebundene Kandidaten',
   'Naked Pair': 'Nacktes Paar', 'Hidden Pair': 'Verstecktes Paar', 'Naked Triple': 'Nacktes Tripel', 'Hidden Triple': 'Verstecktes Tripel',
-  'Naked Quad': 'Nacktes Quadrupel', 'Hidden Quad': 'Verstecktes Quadrupel', 'Swordfish': 'Schwertfisch',
+  'ALS-XZ': 'Fast gebundene Mengen', 'Naked Quad': 'Nacktes Quadrupel', 'Hidden Quad': 'Verstecktes Quadrupel', 'Swordfish': 'Schwertfisch',
 };
 const techName = t => NAMES_DE[t] ? `${t} (${NAMES_DE[t]})` : t;
 
@@ -117,6 +117,14 @@ const GUIDES = [
   why: ['Der Angelpunkt hat drei Möglichkeiten.', 'Fall 1: Er ist X. Dann kann der Flügel mit X und Z nicht X sein und ist Z.', 'Fall 2: Er ist Y. Dann kann der Flügel mit Y und Z nicht Y sein und ist Z.', 'Fall 3: Er ist selbst Z.', 'In jedem Fall ist eines der drei Felder Z. Ein Feld, das alle drei sieht, sieht also sicher ein Z und kann selbst keines sein.'],
   care: ['Wie beim XY-Wing nur auf die Flügel zu achten. Hier muss das Feld auch den Angelpunkt sehen, denn in Fall 3 ist nur dieser Z.', 'Zwei gleiche Flügel zu nehmen, zum Beispiel zweimal 2 9. Dann ist Fall 2 nicht abgedeckt.', 'Weit entfernte Felder zu prüfen. Streichungen gibt es nur im Block des Angelpunkts.'],
   tip: 'Am schnellsten geht die Suche über Felder mit genau drei Notizen. Zuerst im Block nach einem passenden Zweierfeld schauen und nur bei einem Treffer die Zeile und die Spalte prüfen.' }],
+
+[{ tech: 'ALS-XZ',
+  idea: ['Ein Almost Locked Set, kurz ALS, ist eine Gruppe von Feldern in einer Einheit, die zusammen genau eine Ziffer mehr als Felder hat. Beispiele: ein Feld mit 2 Ziffern, zwei Felder mit 3 Ziffern, drei Felder mit 4 Ziffern.', 'Zum Vergleich: Beim Naked Pair oder Naked Triple sind es gleich viele Ziffern wie Felder. Diese Ziffern sind dort fix. Einem ALS fehlt dazu nur ein Schritt: Fällt eine seiner Ziffern weg, sind alle übrigen fix.', 'Für ALS-XZ braucht es zwei solche Mengen, A und B, und zwei Ziffern. X ist die Verbindungsziffer: Sie kann nur in einer der beiden Mengen stehen. Z ist die Ziffer, die gestrichen wird.', 'Eine der beiden Mengen verliert also X und muss dann Z enthalten. Jedes Feld, das alle Z in A und B sieht, kann daher nicht Z sein.'],
+  see: ['Zwei Gruppen A und B ohne gemeinsames Feld. Jede liegt in einer Einheit und hat eine Ziffer mehr als Felder.', 'Beide Gruppen haben mindestens zwei Ziffern gemeinsam: X und Z.', 'Jedes Feld mit X in A sieht jedes Feld mit X in B.', 'Außerhalb der Gruppen gibt es ein Feld mit der Notiz Z, das alle Felder mit Z in A und in B sieht.'],
+  find: ['Mit den kleinsten Gruppen beginnen: Jedes Feld mit genau zwei Notizen ist schon ein ALS.', 'Danach in jeder Einheit zwei Felder suchen, die zusammen nur drei Ziffern haben, dann drei Felder mit vier Ziffern.', 'Zwei Gruppen vergleichen, die mindestens zwei Ziffern gemeinsam haben.', 'Für jede gemeinsame Ziffer prüfen, ob alle ihre Felder in A alle ihre Felder in B sehen. Ist das so, ist diese Ziffer X.', 'Jede andere gemeinsame Ziffer kann Z sein.', 'Felder außerhalb von A und B suchen, die alle Z in A und alle Z in B sehen.', 'Dort Z streichen.'],
+  why: ['X kann nicht in beiden Mengen stehen, weil die Felder mit X einander sehen. Mindestens eine Menge hat also kein X.', 'Fall 1: X steht nicht in A. A hatte eine Ziffer mehr als Felder. Ohne X sind es gleich viele, also wird jede übrige Ziffer gebraucht, auch Z. In A steht ein Z.', 'Fall 2: X steht in A. Dann steht X nicht in B. Mit derselben Überlegung steht in B ein Z.', 'In jedem Fall steht in A oder in B ein Z. Ein Feld, das alle möglichen Plätze dafür sieht, kann selbst kein Z sein.', 'Mit Zahlen: A besteht aus Z2S1 mit 1 4 und Z2S5 mit 1 4 7. B besteht aus Z8S2 mit 4 9 und Z8S5 mit 7 9. X ist die 7, denn Z2S5 und Z8S5 sehen einander in Spalte 5. Z ist die 4. Das Feld Z2S2 sieht Z2S1, Z2S5 und Z8S2, also alle Plätze der 4. Dort fällt die 4 weg.'],
+  care: ['X und Z zu verwechseln. Gestrichen wird Z, nicht X.', 'Nur ein Feld mit X zu prüfen. Alle Felder mit X in A müssen alle Felder mit X in B sehen.', 'In einem Feld zu streichen, das nur einen Teil der Z sieht. Es muss alle Z in beiden Mengen sehen.', 'Falsch zu zählen. Zwei Felder mit vier Ziffern sind kein ALS, denn dort sind es zwei Ziffern zu viel.'],
+  tip: 'Der XY-Wing ist ein Sonderfall davon: Der Angelpunkt und ein Flügel bilden zusammen ein ALS aus zwei Feldern, der andere Flügel eines aus einem Feld. Wer den XY-Wing sicher erkennt, beginnt am besten dort und vergrößert die Gruppen Schritt für Schritt.' }],
 ];
 
 // Erklärt eine Stellung Schritt für Schritt mit ihren echten Zahlen. e = { vals, k, s }
@@ -150,7 +158,16 @@ function walk({ vals, k, s }) {
     out.push(`Also kommt die ${d} nach ${N(c)}.`);
     return out;
   }
-  if (s.tech === 'Locked Candidates') {
+  if (s.als) {
+    const { A, B, x, z } = s.als, at = (q, d) => L(q.cells.filter(c => k[c] & (1 << (d - 1))).map(N));
+    const rest = q => D(q.m & ~(1 << (x - 1))), n = q => q.cells.length > 1 ? `${q.cells.length} Felder` : 'ein Feld';
+    [['A', A], ['B', B]].forEach(([name, q]) => out.push(`Menge ${name}${q.cells.length > 1 ? ` liegt in ${U(q.u)}` : ' ist ein einzelnes Feld'}: ${q.cells.map(c => `${N(c)} hat ${D(k[c])}`).join('; ')}. Das ${q.cells.length > 1 ? 'sind' : 'ist'} ${n(q)} mit ${q.cells.length + 1} Ziffern: ${D(q.m)}.`));
+    out.push(`X ist die ${x}. In A steht sie in ${at(A, x)}, in B in ${at(B, x)}. Diese Felder sehen einander über die Mengen hinweg, also kann die ${x} nur in einer der beiden Mengen stehen.`,
+      `Fall 1: Die ${x} steht nicht in A. Dann ${A.cells.length > 1 ? 'bleiben' : 'bleibt'} für A nur ${rest(A)}. In A steht also sicher eine ${z}.`,
+      `Fall 2: Die ${x} steht in A. Dann steht sie nicht in B, und für B ${B.cells.length > 1 ? 'bleiben' : 'bleibt'} nur ${rest(B)}. In B steht also sicher eine ${z}.`,
+      `Z ist damit die ${z}. Ihre möglichen Plätze sind ${at(A, z)} in A und ${at(B, z)} in B.`,
+      `${L(s.elim.map(e => N(e[0])))} ${s.elim.length > 1 ? 'sehen' : 'sieht'} alle diese Plätze und ${s.elim.length > 1 ? 'können' : 'kann'} deshalb nicht ${z} sein.`);
+  } else if (s.tech === 'Locked Candidates') {
     const [u, w] = s.units, d = D(s.mask);
     out.push(`In ${U(u)} kann die ${d} nur in ${L(s.cells.map(N))} stehen.`, `Alle diese Felder liegen auch in ${U(w)}.`, `Eines davon wird die ${d}. Damit ist die ${d} von ${U(w)} vergeben, auch wenn das genaue Feld noch offen ist.`);
   } else if (s.tech.startsWith('Naked')) {
