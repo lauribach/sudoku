@@ -13,8 +13,9 @@ if (data.stats && (data.v || 1) < 2) { // version 1 had ten levels: XYZ-Wing was
   data.next = {};
   if (data.game) data.game.level = moved[data.game.level] || data.game.level;
 }
-data = { game: null, stats: {}, next: {}, ...data, v: 2 };
-data.settings = { mistakes: true, tidy: false, all9: false, ...data.settings };
+if ((data.v || 1) < 3 && data.settings) data.settings.tidy = true; // since version 3 marks are cleared by default
+data = { game: null, stats: {}, next: {}, ...data, v: 3 };
+data.settings = { mistakes: true, tidy: true, all9: false, ...data.settings };
 function save() {
   const text = JSON.stringify(data);
   try { native ? native.postMessage(text) : localStorage.setItem('sudoku-nine', text); } catch {}
@@ -51,7 +52,7 @@ function enter(c, d) {
   } else {
     remember();
     g.vals[c] = g.vals[c] === d ? 0 : d;
-    if (g.vals[c] && data.settings.tidy) for (const p of S.PEERS[c]) g.marks[p] &= ~bit(d);
+    if (g.vals[c] === g.sol[c] && data.settings.tidy) for (const p of S.PEERS[c]) g.marks[p] &= ~bit(d);
   }
   changed();
 }
@@ -233,7 +234,7 @@ function levelSheet(level) {
 }
 const OPTIONS = [
   ['mistakes', 'Show mistakes', 'Wrong digits turn red'],
-  ['tidy', 'Remove marks automatically', 'Placing a digit clears it from the row, column and box'],
+  ['tidy', 'Remove marks automatically', 'A correct digit clears its marks from the row, column and box'],
   ['all9', 'Fill marks with all nine digits', 'Off: only digits that are still possible'],
 ];
 function settingsSheet() {
