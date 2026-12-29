@@ -1,4 +1,5 @@
 {
+const VERSION = 7; // same number as in sw.js
 const S = Sudoku, $ = id => document.getElementById(id);
 const bit = d => 1 << (d - 1);
 const COLORS = ['#b8432f', '#b85a00', '#8a6a00', '#3d7a2a', '#00776b', '#0b6fa8', '#3451c6', '#7440b4', '#a52a72', '#4a4f5c', '#0f6b4f', '#8c4a1f', '#5b3aa0', '#97243a', '#1f2a44'];
@@ -38,7 +39,7 @@ function openGame() {
   $('title').textContent = `Level ${g.level}: ${S.LEVELS[g.level - 1].name}`;
   save(); draw();
 }
-function goHome() { save(); $('play').hidden = true; $('home').hidden = false; drawHome(); }
+function goHome() { save(); if (updated) return location.reload(); $('play').hidden = true; $('home').hidden = false; drawHome(); }
 
 /* ---------- Moves ---------- */
 const remember = () => { history.push([[...g.vals], [...g.marks], g.filled]); if (history.length > 500) history.shift(); };
@@ -147,7 +148,7 @@ function paint(cells, vals, marks, o) { // o: { start, step, sel, focus, bad }
     box.hidden = !!v;
     if (!v) is.forEach((i, x) => {
       const b = 1 << x;
-      i.className = (marks[c] & b ? 'on' : '') + (out & b ? ' out' : '') + ((s ? key && s.mask & b : o.focus === x + 1) ? ' hot' : '');
+      i.className = (marks[c] & b ? 'on' : '') + (out & b ? ' out' : '') + ((s ? key && s.mask & b : o.held === x + 1) ? ' hot' : '');
     });
   });
 }
@@ -160,7 +161,7 @@ function draw() {
     marks = g.marks.map((m, c) => m | (step.cells.includes(c) || step.elim.some(e => e[0] === c) ? k[c] : 0));
   }
   const focus = lock || (sel >= 0 ? g.vals[sel] : 0);
-  paint(board, g.vals, marks, { start: g.start, step, sel, focus,
+  paint(board, g.vals, marks, { start: g.start, step, sel, focus, held: lock, // marks turn bold only for a digit held on the pad
     bad: c => step?.wrong?.includes(c) || (data.settings.mistakes && g.vals[c] && g.vals[c] !== g.sol[c]) });
   $('pencil').setAttribute('aria-pressed', pen);
   $('undo').style.opacity = history.length ? 1 : .4;
@@ -190,7 +191,7 @@ function drawHome() {
 /* ---------- Sheets ---------- */
 const openSheet = html => { $('card').innerHTML = html; $('card').lang = 'en'; $('sheet').hidden = false; $('card').scrollTop = 0; };
 const closeSheet = () => { $('sheet').hidden = true; };
-let toastTimer;
+let toastTimer, updated = false;
 function toast(text) { const t = $('toast'); t.textContent = text; t.className = 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 2600); }
 
 function example(tech) { // a real position from the puzzles, see tools/examples.js
@@ -240,12 +241,13 @@ const OPTIONS = [
 function settingsSheet() {
   openSheet(`<h2>Settings</h2>${OPTIONS.map(([k, t, s]) => `<button class="opt" role="switch" aria-checked="${data.settings[k]}" data-do="opt" data-key="${k}"><span>${t}<small>${s}</small></span><span class="sw"></span></button>`).join('')}
     <p><b>Faster marks.</b> With no cell selected, tap a digit to hold it, then tap cells to add or remove it. Tap the digit again to let go.</p>
-    <div class="row"><span></span><button class="main" data-do="close">Done</button></div>`);
+    <div class="row"><small>Version ${VERSION}</small><button class="main" data-do="close">Done</button></div>`);
 }
 function finish() {
   const { level, secs, hints } = g, old = data.stats[level], best = old ? Math.min(old.best, secs) : secs;
   data.stats[level] = { solved: (old?.solved || 0) + 1, best };
-  g = data.game = null; save(); goHome();
+  g = data.game = null; save();
+  $('play').hidden = true; $('home').hidden = false; drawHome();
   openSheet(`<h2>Solved</h2><p>Level ${level} in ${clockText(secs)}${hints ? `, with ${hints} hint${hints > 1 ? 's' : ''}` : ', without hints'}. Best time: ${clockText(best)}.</p>
     <div class="row"><button class="plain" data-do="new" data-level="${level}">Same level again</button>${level < S.LEVELS.length ? `<button class="main" data-do="level" data-level="${level + 1}">Level ${level + 1}</button>` : '<button class="main" data-do="close">Done</button>'}</div>`);
 }
@@ -294,6 +296,14 @@ setInterval(() => {
   if (g.secs % 10 === 0) save();
 }, 1000);
 document.addEventListener('visibilitychange', () => document.hidden && save());
-if (!native && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!native && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const had = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { // a new version is on the phone: show it now, or after this puzzle
+    if (!had || updated) return;
+    updated = true;
+    if (!$('home').hidden && $('sheet').hidden) location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 drawHome();
 }
