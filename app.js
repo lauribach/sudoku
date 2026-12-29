@@ -1,13 +1,19 @@
 {
 const S = Sudoku, $ = id => document.getElementById(id);
 const bit = d => 1 << (d - 1);
-const COLORS = ['#b8432f', '#b85a00', '#8a6a00', '#3d7a2a', '#00776b', '#0b6fa8', '#3451c6', '#7440b4', '#a52a72', '#4a4f5c'];
+const COLORS = ['#b8432f', '#b85a00', '#8a6a00', '#3d7a2a', '#00776b', '#0b6fa8', '#3451c6', '#7440b4', '#a52a72', '#4a4f5c', '#0f6b4f', '#8c4a1f', '#5b3aa0', '#97243a', '#1f2a44'];
 
 /* ---------- Saving: UserDefaults in the iPhone app, localStorage in Safari ---------- */
 const native = window.webkit?.messageHandlers?.save;
 let data = {};
 try { data = native ? (window.nativeSave || {}) : JSON.parse(localStorage.getItem('sudoku-nine') || '{}'); } catch {}
-data = { game: null, stats: {}, next: {}, ...data };
+if (data.stats && (data.v || 1) < 2) { // version 1 had ten levels: XYZ-Wing was 9, Almost Locked Sets was 10
+  const moved = { 9: 11, 10: 14 };
+  data.stats = Object.fromEntries(Object.entries(data.stats).map(([l, s]) => [moved[l] || l, s]));
+  data.next = {};
+  if (data.game) data.game.level = moved[data.game.level] || data.game.level;
+}
+data = { game: null, stats: {}, next: {}, ...data, v: 2 };
 data.settings = { mistakes: true, tidy: false, all9: false, ...data.settings };
 function save() {
   const text = JSON.stringify(data);
@@ -19,7 +25,7 @@ let g = data.game;          // { level, start[81], sol[81], vals[81], marks[81],
 let sel = -1, lock = 0, pen = false, history = [], step = null;
 
 function newGame(level) {
-  const bank = PUZZLES[level - 1], n = data.next[level] ?? Math.floor(Math.random() * bank.length);
+  const bank = PUZZLES[level - 1], n = (data.next[level] ?? Math.floor(Math.random() * bank.length)) % bank.length;
   data.next[level] = (n + 1) % bank.length;
   const start = S.shuffle([...bank[n]].map(Number));
   g = data.game = { level, start: [...start], sol: [...S.solve(start).vals], vals: [...start], marks: Array(81).fill(0), filled: false, secs: 0, hints: 0 };
@@ -117,12 +123,20 @@ function makeBoard(el) {
   el.innerHTML = Array(81).fill(`<div class="cell"><b></b><span class="marks">${[1,2,3,4,5,6,7,8,9].map(d => `<i>${d}</i>`).join('')}</span></div>`).join('');
   return [...el.children].map(cell => ({ cell, num: cell.firstChild, box: cell.lastChild, marks: [...cell.lastChild.children] }));
 }
+// Cells drawn in green: set B, the fins, or every second set of a chain
+const secondSet = s => s?.als?.B.cells || s?.fins || s?.chain?.sets.filter((_, i) => i % 2).flatMap(q => q.cells) || [];
+function legend(s) {
+  const item = (color, text) => `<span><i style="background:var(--${color})"></i>${text}</span>`;
+  return [item('sel', s.als ? 'Menge A' : s.chain ? `Menge ${s.chain.sets.length > 2 ? 'A und C' : 'A'}` : 'Muster'),
+    s.als ? item('two', 'Menge B') : s.fins ? item('two', 'Flosse') : s.chain ? item('two', `Menge ${s.chain.sets.length > 3 ? 'B und D' : 'B'}`) : '',
+    s.units.length ? item('unit', 'Einheiten') : '', s.elim.length ? item('red', 'Streichen') : ''].join('');
+}
 function paint(cells, vals, marks, o) { // o: { start, step, sel, focus, bad }
-  const s = o.step, cut = new Map(s?.elim), units = new Set((s?.units || []).flatMap(u => S.UNITS[u]));
+  const s = o.step, two = secondSet(s), cut = new Map(s?.elim), units = new Set((s?.units || []).flatMap(u => S.UNITS[u]));
   cells.forEach(({ cell, num, box, marks: is }, c) => {
     const v = vals[c], key = s?.cells.includes(c), out = cut.get(c) || 0;
     let cls = 'cell' + (o.start[c] ? ' given' : '');
-    if (s) cls += out ? ' cut' : s.als?.B.cells.includes(c) ? ' key two' : key ? ' key' : units.has(c) ? ' unit' : '';
+    if (s) cls += out ? ' cut' : two.includes(c) ? ' key two' : key ? ' key' : units.has(c) ? ' unit' : '';
     else if (c === o.sel) cls += ' sel';
     else if (o.focus && v === o.focus) cls += ' same';
     else if (o.sel >= 0 && S.SEES[o.sel][c]) cls += ' near';
@@ -164,7 +178,7 @@ function drawHome() {
   if (g) r.textContent = `Continue level ${g.level}, ${clockText(g.secs)}`;
   $('levels').innerHTML = S.LEVELS.map((l, i) => {
     const s = data.stats[i + 1];
-    return `<button class="pencil" data-level="${i + 1}" style="--c:${COLORS[i]};width:${73 + i * 3}%">
+    return `${l.stage === S.LEVELS[i - 1]?.stage ? '' : `<h2>${l.stage}</h2>`}<button class="pencil" data-level="${i + 1}" style="--c:${COLORS[i]};width:${75 + i * 1.75}%">
       <span class="end">${i + 1}</span><span class="tin"></span>
       <span class="body"><b>${l.name}</b><small>${s ? `${s.solved} solved, best ${clockText(s.best)}` : 'Not solved yet'}</small></span>
       <svg viewBox="0 0 44 58" preserveAspectRatio="none"><path d="M0 0L44 29L0 58z" fill="#ecc592"/><path d="M0 40L44 29L0 58z" fill="#c99a62"/><path d="M29 19.1L44 29L29 38.9z" fill="${COLORS[i]}"/></svg>
@@ -178,17 +192,16 @@ const closeSheet = () => { $('sheet').hidden = true; };
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.className = 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 2600); }
 
-function example(level, tech) { // a real position from the bank where this technique is the next step
-  for (const p of PUZZLES[level - 1]) {
-    const vals = Uint8Array.from([...p], Number), start = Uint8Array.from(vals), k = S.candidates(vals);
-    for (let s; (s = S.nextStep(vals, k)); S.apply(vals, k, s)) if (s.tech === tech) return { vals, k, s, start };
-  }
+function example(tech) { // a real position from the puzzles, see tools/examples.js
+  const e = EXAMPLES[tech]; if (!e) return null;
+  const vals = Uint8Array.from([...e.vals], Number), k = Uint16Array.from(e.marks);
+  return { vals, k, s: S.FIND[tech](vals, k), start: [...e.start].map(Number) };
 }
 function levelSheet(level) {
   const parts = GUIDES[level - 1], items = a => a.map(t => `<li>${t}</li>`).join(''), text = a => a.map(t => `<p>${t}</p>`).join('');
   const boards = []; // painted after the HTML is in place
   const showExample = p => {
-    const e = example(level, p.tech);
+    const e = example(p.tech);
     if (!e) return '';
     const { s } = e, vals = Uint8Array.from(e.vals), k = Uint16Array.from(e.k);
     S.apply(vals, k, s);
@@ -197,7 +210,7 @@ function levelSheet(level) {
     return `<h4>Beispiel aus einem echten Rätsel</h4>
       <p><b>Ausgangslage.</b> Zuerst selbst suchen: Wo steckt hier „${p.tech}“?</p><div class="mini"></div>
       <p><b>Lösung.</b> ${s.text}</p><div class="mini"></div>
-      <p class="key-row">${s.als ? '<span><i style="background:var(--sel)"></i>Menge A</span><span><i style="background:var(--two)"></i>Menge B</span>' : '<span><i style="background:var(--sel)"></i>Muster</span>'}${s.units.length ? '<span><i style="background:var(--unit)"></i>Einheiten</span>' : ''}${s.elim.length ? '<span><i style="background:var(--red)"></i>Streichen</span>' : ''}</p>
+      <p class="key-row">${legend(s)}</p>
       <p><b>Schritt für Schritt</b></p><ol>${items(walk(e))}</ol>
       <p><b>Danach.</b> So sieht das Brett nach diesem Schritt aus. ${touched.length > 1 ? 'Die geänderten Felder sind' : 'Das geänderte Feld ist'} blau.</p><div class="mini"></div>
       ${next ? `<p><b>So geht es weiter</b> mit ${techName(next.tech)}: ${next.text}</p>` : ''}`;
